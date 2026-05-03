@@ -1,13 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 import axios from 'axios';
 
 const Checkout = () => {
   const { cartItems, getCartTotal, clearCart } = useCart();
   const { user, token } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -17,13 +19,12 @@ const Checkout = () => {
     city: '',
     state: '',
     zipCode: '',
-    country: '',
+    country: 'Nigeria',
     phone: ''
   });
 
-  const [paymentMethod, setPaymentMethod] = useState('card');
-
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+  const PAYSTACK_PUBLIC_KEY = process.env.REACT_APP_PAYSTACK_PUBLIC_KEY;
 
   const handleInputChange = (e) => {
     setShippingAddress({
@@ -32,13 +33,28 @@ const Checkout = () => {
     });
   };
 
+  // Load Paystack script
+  // Load Paystack inline script
+  useEffect(() => {
+    if (!PAYSTACK_PUBLIC_KEY) return;
+    const script = document.createElement('script');
+    script.src = 'https://js.paystack.co/v1/inline.js';
+    script.async = true;
+    document.body.appendChild(script);
+    return () => {
+      if (document.body.contains(script)) {
+        document.body.removeChild(script);
+      }
+    };
+  }, [PAYSTACK_PUBLIC_KEY]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
 
     try {
-      // Create order
+      // Step 1: Create the order
       const orderData = {
         items: cartItems.map(item => ({
           artwork: item._id,
@@ -53,17 +69,55 @@ const Checkout = () => {
       const orderResponse = await axios.post(
         `${API_URL}/api/orders`,
         orderData,
-        {
-          headers: { Authorization: `Bearer ${token}` }
-        }
+        { headers: { Authorization: `Bearer ${token}` } }
       );
 
-      // For demo purposes, we'll simulate payment success
-      // In production, you'd integrate with Stripe here
-      alert('Order placed successfully! (Demo mode - payment processing skipped)');
-      
-      clearCart();
-      navigate('/orders');
+      const order = orderResponse.data;
+
+      // Step 2: Pay with Paystack
+      if (PAYSTACK_PUBLIC_KEY && window.PaystackPop) {
+        // Initialize payment on backend
+        const payResponse = await axios.post(
+          `${API_URL}/api/orders/pay/initialize`,
+          { orderId: order._id, email: user.email },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+
+        // Open Paystack popup
+        const handler = window.PaystackPop.setup({
+          key: PAYSTACK_PUBLIC_KEY,
+          email: user.email,
+          amount: Math.round(orderData.totalAmount * 100),
+          ref: payResponse.data.reference,
+          currency: 'NGN',
+          onClose: function() {
+            showToast('Payment cancelled. Your order is saved.', 'warning');
+            setLoading(false);
+          },
+          callback: function(response) {
+            // Verify payment on backend
+            axios.get(
+              `${API_URL}/api/orders/pay/verify/${response.reference}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            ).then(() => {
+              showToast('Payment successful! Order confirmed.', 'success');
+              clearCart();
+              navigate('/orders');
+            }).catch(() => {
+              showToast('Payment received but verification pending.', 'warning');
+              clearCart();
+              navigate('/orders');
+            });
+          }
+        });
+
+        handler.openIframe();
+      } else {
+        // Demo mode - no Paystack key configured
+        showToast('Order placed successfully! (Demo mode)', 'success');
+        clearCart();
+        navigate('/orders');
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to place order');
     } finally {
@@ -71,8 +125,14 @@ const Checkout = () => {
     }
   };
 
+  // Redirect to cart if empty
+  useEffect(() => {
+    if (cartItems.length === 0) {
+      navigate('/cart');
+    }
+  }, [cartItems, navigate]);
+
   if (cartItems.length === 0) {
-    navigate('/cart');
     return null;
   }
 
@@ -151,7 +211,7 @@ const Checkout = () => {
 
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      State/Province
+                      State
                     </label>
                     <input
                       type="text"
@@ -217,50 +277,31 @@ const Checkout = () => {
                 </h2>
 
                 <div className="space-y-4">
-                  <label className="flex items-center p-4 border-2 border-orange-200 rounded-xl cursor-pointer hover:border-orange-400 transition-colors duration-200">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="card"
-                      checked={paymentMethod === 'card'}
-                      onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="w-5 h-5 text-orange-600"
-                    />
-                    <div className="ml-4 flex-1">
+                  <div className="flex items-center p-4 border-2 border-orange-400 bg-orange-50 rounded-xl">
+                    <div className="w-5 h-5 bg-orange-600 rounded-full flex items-center justify-center mr-4">
+                      <div className="w-2 h-2 bg-white rounded-full"></div>
+                    </div>
+                    <div className="flex-1">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-gray-900">Credit/Debit Card</span>
-                        <div className="flex space-x-2">
-                          <svg className="h-8" viewBox="0 0 48 32" fill="none">
-                            <rect width="48" height="32" rx="4" fill="#1434CB"/>
-                            <circle cx="17" cy="16" r="8" fill="#FF5F00"/>
-                            <circle cx="31" cy="16" r="8" fill="#EB001B"/>
-                          </svg>
+                        <span className="font-semibold text-gray-900">Paystack</span>
+                        <div className="flex items-center space-x-2">
+                          <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full font-semibold">Secure</span>
                         </div>
                       </div>
-                      <p className="text-sm text-gray-500 mt-1">Pay securely with Stripe</p>
+                      <p className="text-sm text-gray-500 mt-1">
+                        Pay with card, bank transfer, or USSD
+                      </p>
                     </div>
-                  </label>
-
-                  <label className="flex items-center p-4 border-2 border-gray-200 rounded-xl cursor-pointer hover:border-orange-300 transition-colors duration-200 opacity-50">
-                    <input
-                      type="radio"
-                      name="paymentMethod"
-                      value="paypal"
-                      disabled
-                      className="w-5 h-5 text-orange-600"
-                    />
-                    <div className="ml-4">
-                      <span className="font-semibold text-gray-900">PayPal</span>
-                      <p className="text-sm text-gray-500 mt-1">Coming soon</p>
-                    </div>
-                  </label>
+                  </div>
                 </div>
 
-                <div className="mt-6 p-4 bg-blue-50 rounded-xl border border-blue-200">
-                  <p className="text-sm text-blue-700">
-                    <strong>Demo Mode:</strong> This is a demonstration. No real payment will be processed.
-                  </p>
-                </div>
+                {!PAYSTACK_PUBLIC_KEY && (
+                  <div className="mt-6 p-4 bg-blue-50 rounded-xl border border-blue-200">
+                    <p className="text-sm text-blue-700">
+                      <strong>Demo Mode:</strong> Paystack is not configured. Orders will be placed without payment processing.
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -276,7 +317,7 @@ const Checkout = () => {
                   {cartItems.map((item) => (
                     <div key={item._id} className="flex space-x-3">
                       <img
-                        src={item.images?.[0] || 'https://via.placeholder.com/80'}
+                        src={item.images?.[0] || 'https://placehold.co/80x80/fb923c/ffffff?text=Art'}
                         alt={item.title}
                         className="w-16 h-16 object-cover rounded-lg"
                       />
@@ -322,11 +363,21 @@ const Checkout = () => {
                   disabled={loading}
                   className="w-full btn-primary text-lg py-4 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {loading ? 'Processing...' : 'Place Order'}
+                  {loading ? (
+                    <span className="flex items-center justify-center">
+                      <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                      </svg>
+                      Processing...
+                    </span>
+                  ) : (
+                    `Pay ${PAYSTACK_PUBLIC_KEY ? 'with Paystack' : '(Demo Mode)'}`
+                  )}
                 </button>
 
                 <p className="text-xs text-gray-500 text-center mt-4">
-                  By placing your order, you agree to our Terms of Service
+                  🔒 Secured by Paystack — Your payment info is encrypted
                 </p>
               </div>
             </div>

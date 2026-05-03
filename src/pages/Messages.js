@@ -16,6 +16,8 @@ const Messages = () => {
   const [socket, setSocket] = useState(null);
   
   const messagesEndRef = useRef(null);
+  const socketRef = useRef(null);
+  const recipientProcessedRef = useRef(false);
   const { user, token } = useAuth();
 
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
@@ -29,42 +31,52 @@ const Messages = () => {
 
     // Initialize socket connection
     const newSocket = io(API_URL);
+    socketRef.current = newSocket;
     setSocket(newSocket);
 
     // Join with user ID
     newSocket.emit('join', user._id);
 
-    // Listen for new messages
-    newSocket.on('newMessage', (message) => {
+    fetchConversations();
+
+    return () => {
+      newSocket.close();
+      socketRef.current = null;
+    };
+  }, [user]);
+
+  // Listen for incoming messages with proper cleanup
+  useEffect(() => {
+    const currentSocket = socketRef.current;
+    if (!currentSocket) return;
+
+    const handleNewMessage = (message) => {
       if (selectedConversation && 
           (message.sender._id === selectedConversation._id || 
            message.recipient._id === selectedConversation._id)) {
         setMessages(prev => [...prev, message]);
       }
-    });
+    };
 
-    fetchConversations();
+    currentSocket.on('newMessage', handleNewMessage);
+    return () => currentSocket.off('newMessage', handleNewMessage);
+  }, [selectedConversation]);
 
-    return () => newSocket.close();
-  }, [user]);
-
+  // Handle recipient from URL params (one-time)
   useEffect(() => {
-    // Check if there's a recipient ID in the URL
-    if (recipientId && user) {
-      // Wait a bit for conversations to load, then check
-      const timer = setTimeout(() => {
-        const conversation = conversations.find(c => c.user._id === recipientId);
-        if (conversation) {
-          handleSelectConversation(conversation.user);
-        } else {
-          // If no conversation exists, fetch the user and start a new one
-          fetchUserAndStartConversation(recipientId);
-        }
-      }, 500);
-      
-      return () => clearTimeout(timer);
+    if (!recipientId || !user || recipientProcessedRef.current) return;
+    
+    // Check if conversations are loaded
+    if (!loading && conversations.length >= 0) {
+      recipientProcessedRef.current = true;
+      const conversation = conversations.find(c => c.user._id === recipientId);
+      if (conversation) {
+        handleSelectConversation(conversation.user);
+      } else {
+        fetchUserAndStartConversation(recipientId);
+      }
     }
-  }, [recipientId, conversations, user]);
+  }, [recipientId, conversations, user, loading]);
 
   const fetchUserAndStartConversation = async (userId) => {
     try {
@@ -171,15 +183,30 @@ const Messages = () => {
 
   return (
     <div className="h-screen bg-gradient-to-br from-orange-50 via-amber-50 to-red-50 flex flex-col">
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6">
-        <div className="bg-white rounded-3xl shadow-african-lg h-full flex overflow-hidden">
+      <div className="flex-1 max-w-7xl mx-auto w-full px-2 sm:px-4 lg:px-8 py-4 sm:py-6">
+        <div className="bg-white rounded-3xl shadow-african-lg h-full flex flex-col md:flex-row overflow-hidden">
           {/* Conversations List */}
-          <div className="w-full md:w-1/3 border-r border-orange-100 flex flex-col">
+          <div className={`w-full md:w-1/3 border-r border-orange-100 flex flex-col ${
+            selectedConversation ? 'hidden md:flex' : 'flex'
+          }`}>
             {/* Header */}
-            <div className="p-6 border-b border-orange-100">
-              <h2 className="text-2xl font-display font-bold text-gray-900">
-                Messages
-              </h2>
+            <div className="p-4 sm:p-6 border-b border-orange-100">
+              <div className="flex items-center justify-between">
+                {/* Back button on mobile */}
+                {selectedConversation && (
+                  <button
+                    onClick={() => setSelectedConversation(null)}
+                    className="md:hidden mr-3 p-2 hover:bg-orange-50 rounded-full"
+                  >
+                    <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                  </button>
+                )}
+                <h2 className="text-xl sm:text-2xl font-display font-bold text-gray-900">
+                  Messages
+                </h2>
+              </div>
             </div>
 
             {/* Conversations */}
@@ -222,17 +249,28 @@ const Messages = () => {
           </div>
 
           {/* Chat Area */}
-          <div className="flex-1 flex flex-col">
+          <div className={`flex-1 flex flex-col ${
+            selectedConversation ? 'flex' : 'hidden md:flex'
+          }`}>
             {selectedConversation ? (
               <>
                 {/* Chat Header */}
-                <div className="p-6 border-b border-orange-100 flex items-center space-x-4">
-                  <div className="w-12 h-12 bg-gradient-to-br from-orange-400 to-red-500 rounded-full flex items-center justify-center text-white font-bold">
+                <div className="p-4 sm:p-6 border-b border-orange-100 flex items-center space-x-4">
+                  {/* Back button on mobile */}
+                  <button
+                    onClick={() => setSelectedConversation(null)}
+                    className="md:hidden p-2 hover:bg-orange-50 rounded-full"
+                  >
+                    <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                    </svg>
+                  </button>
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-orange-400 to-red-500 rounded-full flex items-center justify-center text-white font-bold flex-shrink-0">
                     {selectedConversation.name?.charAt(0).toUpperCase()}
                   </div>
-                  <div>
-                    <h3 className="font-bold text-gray-900">{selectedConversation.name}</h3>
-                    <p className="text-sm text-green-600 flex items-center">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-bold text-gray-900 truncate">{selectedConversation.name}</h3>
+                    <p className="text-xs sm:text-sm text-green-600 flex items-center">
                       <span className="w-2 h-2 bg-green-500 rounded-full mr-2"></span>
                       Active now
                     </p>
@@ -240,7 +278,7 @@ const Messages = () => {
                 </div>
 
                 {/* Messages */}
-                <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 custom-scrollbar">
                   {messages.map((message, index) => {
                     const isOwn = message.sender._id === user._id;
                     return (
@@ -269,21 +307,21 @@ const Messages = () => {
                 </div>
 
                 {/* Message Input */}
-                <form onSubmit={handleSendMessage} className="p-6 border-t border-orange-100">
-                  <div className="flex space-x-4">
+                <form onSubmit={handleSendMessage} className="p-4 sm:p-6 border-t border-orange-100">
+                  <div className="flex space-x-2 sm:space-x-4">
                     <input
                       type="text"
                       value={newMessage}
                       onChange={(e) => setNewMessage(e.target.value)}
                       placeholder="Type your message..."
-                      className="flex-1 px-4 py-3 rounded-full border-2 border-orange-200 focus:border-orange-500 focus:ring-4 focus:ring-orange-100 outline-none transition-all duration-200"
+                      className="flex-1 px-3 sm:px-4 py-2 sm:py-3 rounded-full border-2 border-orange-200 focus:border-orange-500 focus:ring-4 focus:ring-orange-100 outline-none transition-all duration-200 text-sm sm:text-base"
                     />
                     <button
                       type="submit"
                       disabled={!newMessage.trim()}
-                      className="px-6 py-3 bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-full font-semibold hover:shadow-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-4 sm:px-6 py-2 sm:py-3 bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-full font-semibold hover:shadow-lg transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
                     >
-                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                       </svg>
                     </button>

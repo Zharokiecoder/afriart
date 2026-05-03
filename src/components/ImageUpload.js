@@ -66,7 +66,7 @@ const ImageUpload = ({ onImageUploaded, existingUrl = '' }) => {
             alt="Preview"
             className="w-full h-full object-cover"
             onError={(e) => {
-              e.target.src = 'https://via.placeholder.com/400x300/fb923c/ffffff?text=Image+Preview';
+              e.target.src = 'https://placehold.co/400x300/fb923c/ffffff?text=Image+Preview';
             }}
           />
         </div>

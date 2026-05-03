@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 
 const Profile = () => {
   const { user, updateProfile, logout } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
@@ -15,14 +17,8 @@ const Profile = () => {
     confirmPassword: ''
   });
 
-  // Debug - check if user exists
   React.useEffect(() => {
-    console.log('Profile - User from context:', user);
-    console.log('Profile - Token exists:', !!localStorage.getItem('token'));
-    console.log('Profile - User in localStorage:', localStorage.getItem('user'));
-    
     if (!user) {
-      console.log('No user found, redirecting to login...');
       navigate('/login');
     }
   }, [user, navigate]);
@@ -38,12 +34,12 @@ const Profile = () => {
     // Validate passwords if changing
     if (formData.newPassword) {
       if (formData.newPassword !== formData.confirmPassword) {
-        alert('New passwords do not match');
+        showToast('New passwords do not match', 'error');
         setLoading(false);
         return;
       }
       if (formData.newPassword.length < 6) {
-        alert('Password must be at least 6 characters');
+        showToast('Password must be at least 6 characters', 'error');
         setLoading(false);
         return;
       }
@@ -61,7 +57,7 @@ const Profile = () => {
     const result = await updateProfile(updateData);
 
     if (result.success) {
-      alert('Profile updated successfully!');
+      showToast('Profile updated successfully!', 'success');
       setEditing(false);
       setFormData({
         ...formData,
@@ -70,7 +66,7 @@ const Profile = () => {
         confirmPassword: ''
       });
     } else {
-      alert(result.error || 'Failed to update profile');
+      showToast(result.error || 'Failed to update profile', 'error');
     }
 
     setLoading(false);

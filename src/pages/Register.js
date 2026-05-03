@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 
 const Register = () => {
   const [formData, setFormData] = useState({
@@ -14,6 +15,7 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -42,14 +44,13 @@ const Register = () => {
       const result = await register(registerData);
       
       if (result.success) {
-        alert('Registration successful! Welcome to AfriArt!');
+        showToast('Welcome to AfriArt! Your account has been created.', 'success');
         navigate('/marketplace');
       } else {
         setError(result.error || 'Registration failed. Please try again.');
       }
     } catch (err) {
       setError('An unexpected error occurred. Please try again.');
-      console.error('Registration error:', err);
     } finally {
       setLoading(false);
     }
@@ -207,14 +208,7 @@ const Register = () => {
                 className="w-4 h-4 mt-1 text-orange-600 border-gray-300 rounded focus:ring-orange-500"
               />
               <label htmlFor="terms" className="ml-2 text-sm text-gray-600">
-                I agree to the{' '}
-                <Link to="/terms" className="text-orange-600 hover:text-orange-700 font-semibold">
-                  Terms of Service
-                </Link>
-                {' '}and{' '}
-                <Link to="/privacy" className="text-orange-600 hover:text-orange-700 font-semibold">
-                  Privacy Policy
-                </Link>
+                I agree to the Terms of Service and Privacy Policy
               </label>
             </div>
 

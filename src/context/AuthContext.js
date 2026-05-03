@@ -1,4 +1,4 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
 const AuthContext = createContext();
@@ -18,6 +18,17 @@ export const AuthProvider = ({ children }) => {
 
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
+  const fetchUser = useCallback(async () => {
+    try {
+      const response = await axios.get(`${API_URL}/api/auth/profile`);
+      setUser(response.data);
+    } catch (error) {
+      logout();
+    } finally {
+      setLoading(false);
+    }
+  }, [API_URL]);
+
   // Set axios defaults
   useEffect(() => {
     if (token) {
@@ -26,25 +37,11 @@ export const AuthProvider = ({ children }) => {
     } else {
       setLoading(false);
     }
-  }, [token]);
-
-  const fetchUser = async () => {
-    try {
-      const response = await axios.get(`${API_URL}/api/auth/profile`);
-      setUser(response.data);
-    } catch (error) {
-      console.error('Error fetching user:', error);
-      logout();
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [token, fetchUser]);
 
   const register = async (userData) => {
     try {
-      console.log('Attempting registration with:', userData);
       const response = await axios.post(`${API_URL}/api/auth/register`, userData);
-      console.log('Registration response:', response.data);
       
       const { token: newToken, ...userInfo } = response.data;
       
@@ -56,7 +53,6 @@ export const AuthProvider = ({ children }) => {
       
       return { success: true };
     } catch (error) {
-      console.error('Registration error:', error.response?.data || error.message);
       return { 
         success: false, 
         error: error.response?.data?.message || 'Registration failed. Please try again.' 
@@ -103,6 +99,7 @@ export const AuthProvider = ({ children }) => {
       }
       
       setUser(updatedUser);
+      localStorage.setItem('user', JSON.stringify(updatedUser));
       return { success: true };
     } catch (error) {
       return { 

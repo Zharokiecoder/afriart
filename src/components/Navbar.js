@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -9,6 +9,18 @@ const Navbar = () => {
   const { user, logout, isAuthenticated } = useAuth();
   const { getCartCount } = useCart();
   const navigate = useNavigate();
+  const userMenuRef = useRef(null);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+        setShowUserMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -66,7 +78,7 @@ const Navbar = () => {
 
             {/* User Menu */}
             {isAuthenticated ? (
-              <div className="relative">
+              <div className="relative" ref={userMenuRef}>
                 <button
                   onClick={() => setShowUserMenu(!showUserMenu)}
                   className="flex items-center space-x-2 p-2 hover:bg-orange-50 rounded-full transition-colors duration-200"
@@ -85,7 +97,7 @@ const Navbar = () => {
                     >
                       Profile
                     </Link>
-                    {user?.role === 'artist' && (
+                    {(user?.role === 'artist' || user?.role === 'admin') && (
                       <Link
                         to="/artist-dashboard"
                         onClick={() => setShowUserMenu(false)}
@@ -101,6 +113,16 @@ const Navbar = () => {
                     >
                       My Orders
                     </Link>
+                    {user?.role === 'admin' && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setShowUserMenu(false)}
+                        className="block px-4 py-2 text-purple-700 hover:bg-purple-50 transition-colors duration-200 font-semibold"
+                      >
+                        👑 Admin Panel
+                      </Link>
+                    )}
+                    <hr className="my-1 border-orange-100" />
                     <button
                       onClick={handleLogout}
                       className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 transition-colors duration-200"
@@ -164,7 +186,7 @@ const Navbar = () => {
                 <Link to="/profile" onClick={() => setIsOpen(false)} className="block py-2 text-gray-700 hover:text-orange-600">
                   Profile
                 </Link>
-                {user?.role === 'artist' && (
+                {(user?.role === 'artist' || user?.role === 'admin') && (
                   <Link to="/artist-dashboard" onClick={() => setIsOpen(false)} className="block py-2 text-gray-700 hover:text-orange-600">
                     My Artworks
                   </Link>
@@ -172,6 +194,11 @@ const Navbar = () => {
                 <Link to="/orders" onClick={() => setIsOpen(false)} className="block py-2 text-gray-700 hover:text-orange-600">
                   My Orders
                 </Link>
+                {user?.role === 'admin' && (
+                  <Link to="/admin" onClick={() => setIsOpen(false)} className="block py-2 text-purple-700 hover:text-purple-600 font-semibold">
+                    👑 Admin Panel
+                  </Link>
+                )}
                 <button onClick={handleLogout} className="block w-full text-left py-2 text-red-600">
                   Logout
                 </button>

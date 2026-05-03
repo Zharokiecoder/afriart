@@ -2,15 +2,17 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 
 const Cart = () => {
   const { cartItems, removeFromCart, getCartTotal, clearCart } = useCart();
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const handleCheckout = () => {
     if (!isAuthenticated) {
-      alert('Please login to proceed to checkout');
+      showToast('Please login to proceed to checkout', 'warning');
       navigate('/login');
       return;
     }
@@ -61,7 +63,7 @@ const Cart = () => {
                 {/* Image */}
                 <Link to={`/artwork/${item._id}`} className="flex-shrink-0">
                   <img
-                    src={item.images?.[0] || 'https://via.placeholder.com/200'}
+                    src={item.images?.[0] || 'https://placehold.co/200x200/fb923c/ffffff?text=Art'}
                     alt={item.title}
                     className="w-full sm:w-32 h-48 sm:h-32 object-cover rounded-xl hover:scale-105 transition-transform duration-300"
                   />

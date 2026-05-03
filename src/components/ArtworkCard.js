@@ -2,34 +2,28 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from './Toast';
 
 const ArtworkCard = ({ artwork }) => {
   const { addToCart, isInCart } = useCart();
   const { isAuthenticated } = useAuth();
-  const [imageError, setImageError] = React.useState(false);
+  const { showToast } = useToast();
 
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
     
     if (!isAuthenticated) {
-      alert('Please login to add items to cart');
+      showToast('Please login to add items to cart', 'warning');
       return;
     }
 
     const result = addToCart(artwork);
     if (result.success) {
-      alert('Added to cart!');
+      showToast('Added to cart!', 'success');
     } else {
-      alert(result.message);
+      showToast(result.message, 'info');
     }
-  };
-
-  const getImageUrl = () => {
-    if (imageError) {
-      return 'https://via.placeholder.com/400x400/fb923c/ffffff?text=Artwork';
-    }
-    return artwork.images?.[0] || 'https://via.placeholder.com/400x400/fb923c/ffffff?text=Artwork';
   };
 
   return (
@@ -38,9 +32,12 @@ const ArtworkCard = ({ artwork }) => {
         {/* Image Container */}
         <div className="relative overflow-hidden aspect-square">
           <img
-            src={artwork.images?.[0] || 'https://via.placeholder.com/400'}
+            src={artwork.images?.[0] || 'https://placehold.co/400x400/fb923c/ffffff?text=Artwork'}
             alt={artwork.title}
             className="w-full h-full object-cover transform group-hover:scale-110 transition-transform duration-700"
+            onError={(e) => {
+              e.target.src = 'https://placehold.co/400x400/fb923c/ffffff?text=Artwork';
+            }}
           />
           
           {/* Overlay on Hover */}

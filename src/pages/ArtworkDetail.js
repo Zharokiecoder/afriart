@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 
 const ArtworkDetail = () => {
   const { id } = useParams();
@@ -11,7 +12,8 @@ const ArtworkDetail = () => {
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState(0);
   const { addToCart, isInCart } = useCart();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const { showToast } = useToast();
 
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
@@ -32,22 +34,22 @@ const ArtworkDetail = () => {
 
   const handleAddToCart = () => {
     if (!isAuthenticated) {
-      alert('Please login to add items to cart');
+      showToast('Please login to add items to cart', 'warning');
       navigate('/login');
       return;
     }
 
     const result = addToCart(artwork);
     if (result.success) {
-      alert('Added to cart!');
+      showToast('Added to cart!', 'success');
     } else {
-      alert(result.message);
+      showToast(result.message, 'info');
     }
   };
 
   const handleContactArtist = () => {
     if (!isAuthenticated) {
-      alert('Please login to message artists');
+      showToast('Please login to message artists', 'warning');
       navigate('/login');
       return;
     }
@@ -93,7 +95,7 @@ const ArtworkDetail = () => {
             {/* Main Image */}
             <div className="bg-white rounded-3xl shadow-african-lg p-4 mb-4">
               <img
-                src={artwork.images?.[selectedImage] || 'https://via.placeholder.com/600'}
+                src={artwork.images?.[selectedImage] || 'https://placehold.co/600x600/fb923c/ffffff?text=Artwork'}
                 alt={artwork.title}
                 className="w-full h-[500px] object-contain rounded-2xl"
               />

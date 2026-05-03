@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 import ImageUpload from '../components/ImageUpload';
 
 const ArtistDashboard = () => {
@@ -11,6 +12,7 @@ const ArtistDashboard = () => {
   const [editingArtwork, setEditingArtwork] = useState(null);
   const { user, token, isArtist } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const [formData, setFormData] = useState({
     title: '',
@@ -115,14 +117,14 @@ const ArtistDashboard = () => {
           artworkData,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        alert('Artwork updated successfully!');
+        showToast('Artwork updated successfully!', 'success');
       } else {
         await axios.post(
           `${API_URL}/api/artworks`,
           artworkData,
           { headers: { Authorization: `Bearer ${token}` } }
         );
-        alert('Artwork uploaded successfully!');
+        showToast('Artwork uploaded successfully!', 'success');
       }
 
       setShowUploadModal(false);
@@ -130,7 +132,7 @@ const ArtistDashboard = () => {
       resetForm();
       fetchMyArtworks();
     } catch (error) {
-      alert(error.response?.data?.message || 'Failed to save artwork');
+      showToast(error.response?.data?.message || 'Failed to save artwork', 'error');
     }
   };
 
@@ -159,10 +161,10 @@ const ArtistDashboard = () => {
       await axios.delete(`${API_URL}/api/artworks/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      alert('Artwork deleted successfully!');
+      showToast('Artwork deleted successfully!', 'success');
       fetchMyArtworks();
     } catch (error) {
-      alert(error.response?.data?.message || 'Failed to delete artwork');
+      showToast(error.response?.data?.message || 'Failed to delete artwork', 'error');
     }
   };
 

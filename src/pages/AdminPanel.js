@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
 
 const AdminPanel = () => {
   const [activeTab, setActiveTab] = useState('overview');
@@ -19,6 +20,7 @@ const AdminPanel = () => {
   
   const { user, token, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
@@ -32,30 +34,41 @@ const AdminPanel = () => {
 
   const fetchAdminData = async () => {
     try {
-      const [artworksRes, ordersRes] = await Promise.all([
+      const headers = { Authorization: `Bearer ${token}` };
+
+      const [artworksRes, ordersRes, statsRes, usersRes] = await Promise.all([
         axios.get(`${API_URL}/api/artworks`),
-        axios.get(`${API_URL}/api/orders`, {
-          headers: { Authorization: `Bearer ${token}` }
-        })
+        axios.get(`${API_URL}/api/orders`, { headers }),
+        axios.get(`${API_URL}/api/admin/stats`, { headers }).catch(() => null),
+        axios.get(`${API_URL}/api/admin/users`, { headers }).catch(() => null)
       ]);
 
       setArtworks(artworksRes.data);
       setOrders(ordersRes.data);
 
-      // Calculate stats
-      const totalRevenue = ordersRes.data
-        .filter(o => o.paymentStatus === 'paid')
-        .reduce((sum, o) => sum + o.totalAmount, 0);
+      if (usersRes?.data) {
+        setUsers(usersRes.data);
+      }
 
-      setStats({
-        totalUsers: 100, // Mock data - you'd need a users endpoint
-        totalArtists: 25, // Mock data
-        totalArtworks: artworksRes.data.length,
-        totalOrders: ordersRes.data.length,
-        totalRevenue
-      });
+      if (statsRes?.data) {
+        setStats(statsRes.data);
+      } else {
+        // Fallback: calculate from available data
+        const totalRevenue = ordersRes.data
+          .filter(o => o.paymentStatus === 'paid')
+          .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
+
+        setStats({
+          totalUsers: usersRes?.data?.length || 0,
+          totalArtists: usersRes?.data?.filter(u => u.role === 'artist').length || 0,
+          totalArtworks: artworksRes.data.length,
+          totalOrders: ordersRes.data.length,
+          totalRevenue
+        });
+      }
     } catch (error) {
       console.error('Error fetching admin data:', error);
+      showToast('Failed to load admin data', 'error');
     } finally {
       setLoading(false);
     }
@@ -68,10 +81,10 @@ const AdminPanel = () => {
       await axios.delete(`${API_URL}/api/artworks/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      alert('Artwork deleted successfully!');
+      showToast('Artwork deleted successfully!', 'success');
       fetchAdminData();
     } catch (error) {
-      alert('Failed to delete artwork');
+      showToast('Failed to delete artwork', 'error');
     }
   };
 
@@ -82,10 +95,38 @@ const AdminPanel = () => {
         { orderStatus: status },
         { headers: { Authorization: `Bearer ${token}` } }
       );
-      alert('Order status updated!');
+      showToast('Order status updated!', 'success');
       fetchAdminData();
     } catch (error) {
-      alert('Failed to update order status');
+      showToast('Failed to update order status', 'error');
+    }
+  };
+
+  const handleUpdateUserRole = async (userId, newRole) => {
+    try {
+      await axios.put(
+        `${API_URL}/api/admin/users/${userId}/role`,
+        { role: newRole },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      showToast(`User role updated to ${newRole}`, 'success');
+      fetchAdminData();
+    } catch (error) {
+      showToast('Failed to update user role', 'error');
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Are you sure? This will also delete all their artworks.')) return;
+    
+    try {
+      await axios.delete(`${API_URL}/api/admin/users/${userId}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      showToast('User deleted successfully', 'success');
+      fetchAdminData();
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Failed to delete user', 'error');
     }
   };
 
@@ -95,6 +136,14 @@ const AdminPanel = () => {
       case 'shipped': return 'bg-purple-100 text-purple-700';
       case 'delivered': return 'bg-green-100 text-green-700';
       case 'cancelled': return 'bg-red-100 text-red-700';
+      default: return 'bg-gray-100 text-gray-700';
+    }
+  };
+
+  const getRoleBadge = (role) => {
+    switch (role) {
+      case 'admin': return 'bg-purple-100 text-purple-700';
+      case 'artist': return 'bg-orange-100 text-orange-700';
       default: return 'bg-gray-100 text-gray-700';
     }
   };
@@ -116,6 +165,31 @@ const AdminPanel = () => {
             Admin Dashboard
           </h1>
           <p className="text-gray-600">Manage your marketplace</p>
+        </div>
+
+        {/* Tab Navigation */}
+        <div className="bg-white rounded-2xl shadow-lg p-2 mb-8">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'overview', label: 'Overview', icon: '📊' },
+              { id: 'artworks', label: 'Artworks', icon: '🖼️' },
+              { id: 'orders', label: 'Orders', icon: '📦' },
+              { id: 'users', label: 'Users', icon: '👥' }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 min-w-[120px] px-6 py-3 rounded-xl font-semibold transition-all duration-200 ${
+                  activeTab === tab.id
+                    ? 'bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-lg'
+                    : 'text-gray-600 hover:bg-orange-50'
+                }`}
+              >
+                <span className="mr-2">{tab.icon}</span>
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Stats Overview */}
@@ -171,45 +245,23 @@ const AdminPanel = () => {
                     ))}
                   </tbody>
                 </table>
+                {orders.length === 0 && (
+                  <p className="text-center py-8 text-gray-500">No orders yet</p>
+                )}
               </div>
             </div>
           </>
         )}
 
-        {/* Tab Navigation */}
-        <div className="bg-white rounded-2xl shadow-lg p-2 mb-8">
-          <div className="flex flex-wrap gap-2">
-            {[
-              { id: 'overview', label: 'Overview', icon: '📊' },
-              { id: 'artworks', label: 'Artworks', icon: '🖼️' },
-              { id: 'orders', label: 'Orders', icon: '📦' },
-              { id: 'users', label: 'Users', icon: '👥' }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex-1 min-w-[120px] px-6 py-3 rounded-xl font-semibold transition-all duration-200 ${
-                  activeTab === tab.id
-                    ? 'bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-lg'
-                    : 'text-gray-600 hover:bg-orange-50'
-                }`}
-              >
-                <span className="mr-2">{tab.icon}</span>
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
         {/* Artworks Management */}
         {activeTab === 'artworks' && (
           <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-display font-bold text-gray-900 mb-6">All Artworks</h2>
+            <h2 className="text-2xl font-display font-bold text-gray-900 mb-6">All Artworks ({artworks.length})</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {artworks.map((artwork) => (
                 <div key={artwork._id} className="border border-orange-100 rounded-xl p-4 hover:shadow-lg transition-shadow duration-300">
                   <img
-                    src={artwork.images?.[0] || 'https://via.placeholder.com/200'}
+                    src={artwork.images?.[0] || 'https://placehold.co/200x200/fb923c/ffffff?text=Art'}
                     alt={artwork.title}
                     className="w-full h-48 object-cover rounded-lg mb-3"
                   />
@@ -233,13 +285,16 @@ const AdminPanel = () => {
                 </div>
               ))}
             </div>
+            {artworks.length === 0 && (
+              <p className="text-center py-12 text-gray-500">No artworks yet</p>
+            )}
           </div>
         )}
 
         {/* Orders Management */}
         {activeTab === 'orders' && (
           <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-display font-bold text-gray-900 mb-6">All Orders</h2>
+            <h2 className="text-2xl font-display font-bold text-gray-900 mb-6">All Orders ({orders.length})</h2>
             <div className="space-y-4">
               {orders.map((order) => (
                 <div key={order._id} className="border border-orange-100 rounded-xl p-6 hover:shadow-lg transition-shadow duration-300">
@@ -302,6 +357,9 @@ const AdminPanel = () => {
                   </div>
                 </div>
               ))}
+              {orders.length === 0 && (
+                <p className="text-center py-12 text-gray-500">No orders yet</p>
+              )}
             </div>
           </div>
         )}
@@ -309,13 +367,76 @@ const AdminPanel = () => {
         {/* Users Management */}
         {activeTab === 'users' && (
           <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h2 className="text-2xl font-display font-bold text-gray-900 mb-6">Users Management</h2>
-            <div className="text-center py-12">
-              <p className="text-gray-600">User management features coming soon...</p>
-              <p className="text-sm text-gray-500 mt-2">
-                This section will allow you to manage user accounts, roles, and permissions.
-              </p>
-            </div>
+            <h2 className="text-2xl font-display font-bold text-gray-900 mb-6">All Users ({users.length})</h2>
+            {users.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-orange-100">
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Name</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Email</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Role</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Joined</th>
+                      <th className="text-left py-3 px-4 font-semibold text-gray-700">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((u) => (
+                      <tr key={u._id} className="border-b border-orange-50 hover:bg-orange-50 transition-colors duration-200">
+                        <td className="py-3 px-4">
+                          <div className="flex items-center space-x-3">
+                            <div className="w-8 h-8 bg-gradient-to-br from-orange-400 to-red-500 rounded-full flex items-center justify-center text-white text-xs font-bold">
+                              {u.name?.charAt(0).toUpperCase()}
+                            </div>
+                            <span className="font-medium text-gray-900">{u.name}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-sm text-gray-600">{u.email}</td>
+                        <td className="py-3 px-4">
+                          <span className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${getRoleBadge(u.role)}`}>
+                            {u.role}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-sm text-gray-600">
+                          {new Date(u.createdAt).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 px-4">
+                          {u._id !== user._id && (
+                            <div className="flex gap-2">
+                              <select
+                                value={u.role}
+                                onChange={(e) => handleUpdateUserRole(u._id, e.target.value)}
+                                className="text-xs px-2 py-1 border border-orange-200 rounded-lg focus:border-orange-500 outline-none"
+                              >
+                                <option value="user">User</option>
+                                <option value="artist">Artist</option>
+                                <option value="admin">Admin</option>
+                              </select>
+                              <button
+                                onClick={() => handleDeleteUser(u._id)}
+                                className="px-3 py-1 bg-red-500 text-white text-xs rounded-lg hover:bg-red-600"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                          {u._id === user._id && (
+                            <span className="text-xs text-gray-400 italic">You</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-center py-12">
+                <p className="text-gray-500 mb-2">User data is loading or unavailable.</p>
+                <p className="text-sm text-gray-400">
+                  Make sure the admin API endpoint is running.
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>
